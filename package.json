@@ -7,14 +7,14 @@
     "start": "nodemon index.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
+    "better-sqlite3": "^11.10.0",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
     "node-fetch": "^3.3.2",
-    "papaparse": "^5.5.2",
-    "twilio": "^5.4.0"
+    "papaparse": "^5.7.2",
+    "twilio": "^5.13.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9"
+    "nodemon": "^3.1.14"
   }
 }
