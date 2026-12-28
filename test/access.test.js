@@ -1,4 +1,5 @@
-// Checks that every endpoint refuses callers it doesn't know. Run it after you add a route.
+// Checks that every endpoint refuses callers it doesn't know, and that checkAvailability works.
+// Run it after you add a route.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
@@ -50,4 +51,20 @@ test('TOOLS_SECRET gives access', async () => {
   const headers = { Authorization: `Bearer ${process.env.TOOLS_SECRET}` };
   assert.equal(await getStatus('GET', '/twilio/active-calls', headers), 200);
   assert.equal(await getStatus('POST', '/cal/rescheduleLesson', headers), 200);
+});
+
+test('checkAvailability returns the free times', async (t) => {
+  const slot = { time: '2030-01-07T15:30:00.000Z' };
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) =>
+    String(url).startsWith('https://api.cal.com/')
+      ? Response.json({ status: 'success', data: { slots: { '2030-01-07': [slot] } } })
+      : realFetch(url, options)
+  );
+  const response = await fetch(`http://localhost:${server.address().port}/cal/checkAvailability`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.TOOLS_SECRET}` },
+    signal: AbortSignal.timeout(5_000)
+  });
+  assert.deepEqual(await response.json(), { success: true, availability: { slots: [slot] } });
 });

@@ -265,7 +265,7 @@ function createLessonReminderConfig(lesson) {
 router.post('/checkAvailability', async (req, res) => {
   console.log('Got a request for checkAvailability');
   const availableSlots = await getAvailability();
-  res.json(availableSlots.data)
+  res.json(availableSlots);
 });
 
 // Handle requests for creating a booking
