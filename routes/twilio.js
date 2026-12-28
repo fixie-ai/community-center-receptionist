@@ -3,6 +3,7 @@ import twilio from 'twilio';
 import 'dotenv/config';
 import { createUltravoxCall } from '../ultravox-utils.js';
 import { ULTRAVOX_CALL_CONFIG } from '../ultravox-config.js';
+import { requireToolsSecret } from '../auth.js';
 
 const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
 const twilioNumber = process.env.TWILIO_PHONE_NUMBER;
@@ -25,23 +26,21 @@ async function transferActiveCall(ultravoxCallId) {
         twiml.dial().number(destinationNumber);
 
         // Update the active call with the new TwiML
-        const updatedCall = await client.calls(callData.twilioCallSid)
+        await client.calls(callData.twilioCallSid)
             .update({
                 twiml: twiml.toString()
             });
 
         return {
             status: 'success',
-            message: 'Call transfer initiated',
-            callDetails: updatedCall
+            message: 'Call transfer initiated'
         };
 
     } catch (error) {
         console.error('Error transferring call:', error);
         throw {
             status: 'error',
-            message: 'Failed to transfer call',
-            error: error.message
+            message: 'Failed to transfer call'
         };
     }
 }
@@ -52,7 +51,7 @@ async function makeOutboundCall({ phoneNumber, systemPrompt, selectedTools }) {
       
       const uvCallConfig = {
         systemPrompt,
-        voice: 'Mark',
+        voice: 'Dennis',
         selectedTools,
         temperature: 0.3,
         firstSpeaker: 'FIRST_SPEAKER_USER',
@@ -62,8 +61,11 @@ async function makeOutboundCall({ phoneNumber, systemPrompt, selectedTools }) {
       const { joinUrl, callId } = await createUltravoxCall(uvCallConfig);
       console.log('Got joinUrl:', joinUrl);
   
+      const twiml = new twilio.twiml.VoiceResponse();
+      twiml.connect().stream({ url: joinUrl, name: 'ultravox' });
+
       const call = await client.calls.create({
-        twiml: `<Response><Connect><Stream url="${joinUrl}"/></Connect></Response>`,
+        twiml: twiml.toString(),
         to: phoneNumber,  // Consider hardcoding your own number here for local testing
         from: twilioNumber
       });
@@ -81,8 +83,9 @@ async function makeOutboundCall({ phoneNumber, systemPrompt, selectedTools }) {
     }
 }
 
-// Handle incoming calls from Twilio
-router.post('/incoming', async (req, res) => {
+// Handle incoming calls from Twilio. twilio.webhook refuses requests that Twilio didn't sign
+// with TWILIO_AUTH_TOKEN. Twilio signs the https URL, but behind ngrok this server sees http.
+router.post('/incoming', twilio.webhook({ protocol: 'https' }), async (req, res) => {
     try {
       console.log('Incoming call received');
       const twilioCallSid = req.body.CallSid;
@@ -112,7 +115,7 @@ router.post('/incoming', async (req, res) => {
     }
 });
   
-router.post('/transferCall', async (req, res) => {
+router.post('/transferCall', requireToolsSecret, async (req, res) => {
     const { callId } = req.body;
     console.log(`Request to transfer call with callId: ${callId}`);
 
@@ -124,25 +127,13 @@ router.post('/transferCall', async (req, res) => {
     }
 });
   
-  router.get('/active-calls', (req, res) => {
+  router.get('/active-calls', requireToolsSecret, (req, res) => {
     const calls = Array.from(activeCalls.entries()).map(([ultravoxCallId, data]) => ({
       ultravoxCallId,
       ...data
     }));
     res.json(calls);
   });
-
-// Note: not used for the agent...for testing purposes
-router.post('/makeOutboundCall', async (req, res) => {
-    try {
-        const { phoneNumber, systemPrompt, selectedTools } = req.body;
-        const result = await makeOutboundCall({ phoneNumber, systemPrompt, selectedTools });
-        res.json(result);
-    } catch (error) {
-        console.error('Error initiating outbound call:', error);
-        res.status(500).json({ error: error.message });
-    }
-});
 
 export { router, makeOutboundCall };
 

@@ -52,7 +52,11 @@ TWILIO_AUTH_TOKEN='your_twilio_auth_token'
 TWILIO_PHONE_NUMBER='your_twilio_phone_number'
 DESTINATION_PHONE_NUMBER='your_transfer_destination_number'
 TOOLS_BASE_URL='your_ngrok_url'
+ULTRAVOX_CORPUS_ID=''
+TOOLS_SECRET=''
 ```
+   - `TOOLS_SECRET`: at least 16 characters, for example from `openssl rand -hex 16`. Ultravox sends it with every tool call, and the server refuses tool calls and calendar requests without it.
+   - `ULTRAVOX_CORPUS_ID` (optional): the ID of an [Ultravox corpus](https://docs.ultravox.ai/api-reference/corpora/overview) with information about the center's programs. It must belong to the same account as `ULTRAVOX_API_KEY`. Without it, the agent has only the answers in its prompt.
 
 
 4. Set up your database:
@@ -91,7 +95,16 @@ ngrok http 3000
 - Student database lookup
 - Emergency contact management
 - Rescheduling capabilities
-- Provides a GitHub Action (dailyreminders.yml) that will run daily to send reminders
+- Provides a GitHub Action (dailyreminders.yml) that will run daily to send reminders. To use it, set your server's URL in it, add `TOOLS_SECRET` as a repository secret, and send the secret with the request:
+  ```yaml
+  - name: Send lesson reminder requests
+    env:
+      TOOLS_SECRET: ${{ secrets.TOOLS_SECRET }}
+    run: |
+      curl --fail -X POST \
+        https://<your_url>/cal/sendLessonReminders \
+        -H "Authorization: Bearer $TOOLS_SECRET"
+  ```
 
 ### Call Management Tools
 - Call transfer functionality
@@ -104,6 +117,7 @@ ngrok http 3000
 ```
 ├── index.js               # Main application entry point
 ├── db.js                  # Database configuration and operations
+├── auth.js                # Checks who is calling this server
 ├── ultravox-config.js     # AI configuration and system prompts
 ├── ultravox-utils.js      # Utility functions for Ultravox API
 ├── .github/
@@ -112,17 +126,20 @@ ngrok http 3000
 │   ├── twilio.js          # Call handling and Twilio integration
 │   ├── cal.js             # Calendar operations and reminders
 │   └── rag.js             # Knowledge base integration
+├── test/
+│   └── access.test.js     # Checks that every endpoint refuses unknown callers
 └── data/
     └── students.csv       # Student information database
 ```
 
 ## API Endpoints
 
+Twilio must sign the requests to `/twilio/incoming`. All other endpoints need the header `Authorization: Bearer <TOOLS_SECRET>`. `pnpm test` checks this for every endpoint, so run it after you add one.
+
 ### Twilio Routes (/twilio)
 - POST `/incoming` - Handle incoming calls
 - POST `/transferCall` - Transfer active call
 - GET `/active-calls` - List current active calls
-- POST `/makeOutboundCall` - Initiate outbound call
 
 ### Calendar Routes (/cal)
 - POST `/checkAvailability` - Check calendar availability
@@ -135,7 +152,10 @@ ngrok http 3000
 ### Manual Testing
 1. Start the server and expose it via ngrok
 2. Call your Twilio number to test incoming call handling
-3. Use the `/cal/sendLessonReminders` endpoint to test reminder calls
+3. Use the `/cal/sendLessonReminders` endpoint to test reminder calls, with the `TOOLS_SECRET` from your `.env` file:
+   ```bash
+   curl -X POST http://localhost:3000/cal/sendLessonReminders -H "Authorization: Bearer <TOOLS_SECRET>"
+   ```
 
 ### Expected Console Output
 ```
@@ -156,6 +176,7 @@ Common issues and solutions:
    - Check ngrok URL in Twilio settings
    - Verify server is running and accessible
    - Check server logs for errors
+   - If Twilio shows a 403 response, check that `TWILIO_AUTH_TOKEN` belongs to the account that owns the phone number and that the webhook URL starts with `https://`. If a proxy in front of the server changes the host or the path, set the full webhook URL as `url` in the `twilio.webhook` options in `routes/twilio.js`
 
 2. Reminder calls failing:
    - Verify student phone numbers are in E.164 format

@@ -1,32 +1,36 @@
 import 'dotenv/config';
-import https from 'node:https';
 
 // Configuration
 const ULTRAVOX_API_KEY = process.env.ULTRAVOX_API_KEY;
 const ULTRAVOX_API_URL = 'https://api.ultravox.ai/api';
 
-// Create Ultravox call and get join URL
+// Twilio can connect a call only to a wss:// URL.
+function isWebSocketUrl(url) {
+    return typeof url === 'string' && url.startsWith('wss://') && URL.canParse(url);
+}
+
+// Create Ultravox call and get its ID and join URL. Throws if the API doesn't return both.
 export async function createUltravoxCall(callConfig) {
-    const request = https.request(`${ULTRAVOX_API_URL}/calls`, {
+    const response = await fetch(`${ULTRAVOX_API_URL}/calls`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             'X-API-Key': ULTRAVOX_API_KEY
-        }
+        },
+        body: JSON.stringify(callConfig),
+        // Twilio waits 15 seconds for our answer to an incoming call.
+        signal: AbortSignal.timeout(10_000)
     });
 
-    return new Promise((resolve, reject) => {
-        let data = '';
+    if (!response.ok) {
+        throw new Error(`Ultravox API error: ${response.status}, ${await response.text()}`);
+    }
 
-        request.on('response', (response) => {
-            response.on('data', chunk => data += chunk);
-            response.on('end', () => resolve(JSON.parse(data)));
-        });
-
-        request.on('error', reject);
-        request.write(JSON.stringify(callConfig));
-        request.end();
-    });
+    const { callId, joinUrl } = (await response.json()) ?? {};
+    if (typeof callId !== 'string' || !callId.trim() || !isWebSocketUrl(joinUrl)) {
+        throw new Error('Ultravox API error: the response has no valid callId and joinUrl');
+    }
+    return { callId, joinUrl };
 }
 
 export async function getCallTranscript(callId) {
@@ -36,7 +40,7 @@ export async function getCallTranscript(callId) {
   try {
     // Keep fetching until we have all messages
     do {
-      const url = `${ULTRAVOX_API_URL}/calls/${callId}/messages${nextCursor ? `?cursor=${nextCursor}` : ''}`;
+      const url = `${ULTRAVOX_API_URL}/calls/${encodeURIComponent(callId)}/messages${nextCursor ? `?cursor=${nextCursor}` : ''}`;
       
       const response = await fetch(url, {
         headers: {

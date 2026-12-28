@@ -4,6 +4,7 @@
 import express from 'express';
 import 'dotenv/config';
 import { makeOutboundCall } from './twilio.js';
+import { toolAuthTokens, toolRequirements } from '../auth.js';
 
 const router = express.Router();
 
@@ -136,7 +137,6 @@ async function getUpcomingBookings(daysAhead = 3) {
     const url = `${BASE_URL}/bookings?${params}`;
 
     console.log('Fetching upcoming bookings from:', url);
-    console.log(`using key ${config.apiKey}`);
     
     const response = await fetch(url, {
       headers: {
@@ -228,6 +228,7 @@ function createLessonReminderConfig(lesson) {
     {
       "temporaryTool": {
         "modelToolName": "confirmLessonTime",
+        "requirements": toolRequirements,
         "description": "Use this tool to confirm the lesson.",
         "staticParameters": [
           {
@@ -251,14 +252,15 @@ function createLessonReminderConfig(lesson) {
           "baseUrlPattern": `${process.env.TOOLS_BASE_URL}/cal/confirmLessonTime`,
           "httpMethod": "POST"
         }
-      }
+      },
+      "authTokens": toolAuthTokens
     }
   ];
 
   return { systemPrompt, selectedTools };
 }
 
-// Note: all of these should be secured in a production application
+// index.js lets in only requests with TOOLS_SECRET to all of these routes.
 // Handle requests for looking up spots on the calendar
 router.post('/checkAvailability', async (req, res) => {
   console.log('Got a request for checkAvailability');
@@ -294,7 +296,6 @@ router.get('/upcomingBookings', async (req, res) => {
 });
 
 // Route for daily job to hit to check for upcoming bookings and to send reminder calls
-// NOTE: in production you want to secure this endpoint
 router.post('/sendLessonReminders', async (req, res) => {
   try {
     console.log('Got a request to process daily reminders');
@@ -334,7 +335,7 @@ router.post('/sendLessonReminders', async (req, res) => {
         reminderResults.push({
           lesson: lesson.booking.id,
           status: 'failed',
-          error: error.message
+          error: 'Failed to start the reminder call'
         });
       }
     }
@@ -347,7 +348,7 @@ router.post('/sendLessonReminders', async (req, res) => {
     console.error('Error processing daily lesson reminders:', error);
     res.status(500).json({
       success: false,
-      error: error.message
+      error: 'Failed to send lesson reminders'
     });
   }
 });
@@ -370,6 +371,7 @@ router.post('/confirmLessonTime', async (req, res) => {
     {
       "temporaryTool": {
         "modelToolName": "rescheduleLesson",
+        "requirements": toolRequirements,
         "description": "Use this tool to reschedule the lesson.",
         "staticParameters": [
           {
@@ -393,7 +395,8 @@ router.post('/confirmLessonTime', async (req, res) => {
           "baseUrlPattern": `${process.env.TOOLS_BASE_URL}/cal/rescheduleLesson`,
           "httpMethod": "POST"
         }
-      }
+      },
+      "authTokens": toolAuthTokens
     }
 
   ];
