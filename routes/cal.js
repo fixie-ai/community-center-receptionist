@@ -58,8 +58,9 @@ async function getAvailability(days = 5) {
       throw new Error('Invalid response format');
     }
     
-    // Convert the date-grouped slots into a flat array
-    const slots = Object.values(data.data.slots).flat();
+    // Convert the date-grouped slots into a flat array. Cal.com also returns the times when nobody
+    // is available, for example on a public holiday, and marks them as away.
+    const slots = Object.values(data.data.slots).flat().filter((slot) => !slot.away);
     
     return {
       success: true,

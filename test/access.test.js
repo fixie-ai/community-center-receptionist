@@ -58,7 +58,15 @@ test('checkAvailability returns the free times', async (t) => {
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (url, options) =>
     String(url).startsWith('https://api.cal.com/')
-      ? Response.json({ status: 'success', data: { slots: { '2030-01-07': [slot] } } })
+      ? Response.json({
+          status: 'success',
+          data: {
+            slots: {
+              '2030-01-01': [{ time: '2030-01-01T15:30:00.000Z', away: true }], // A public holiday
+              '2030-01-07': [slot]
+            }
+          }
+        })
       : realFetch(url, options)
   );
   const response = await fetch(`http://localhost:${server.address().port}/cal/checkAvailability`, {
