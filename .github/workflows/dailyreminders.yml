@@ -19,8 +19,9 @@ jobs:
       - name: Send lesson reminder requests
         env:
           TOOLS_SECRET: ${{ secrets.TOOLS_SECRET }}
+        # The response has booking and call IDs, so keep it out of the log. Your server logs reminders that fail.
         run: |
-          curl --fail -X POST \
+          curl --fail --silent --show-error --output /dev/null -X POST \
             https://<your_url>/cal/sendLessonReminders \
             -H "Authorization: Bearer $TOOLS_SECRET"
       
