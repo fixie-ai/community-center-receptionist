@@ -95,16 +95,7 @@ ngrok http 3000
 - Student database lookup
 - Emergency contact management
 - Rescheduling capabilities
-- Provides a GitHub Action (dailyreminders.yml) that will run daily to send reminders. To use it, set your server's URL in it, add `TOOLS_SECRET` as a repository secret, and send the secret with the request:
-  ```yaml
-  - name: Send lesson reminder requests
-    env:
-      TOOLS_SECRET: ${{ secrets.TOOLS_SECRET }}
-    run: |
-      curl --fail -X POST \
-        https://<your_url>/cal/sendLessonReminders \
-        -H "Authorization: Bearer $TOOLS_SECRET"
-  ```
+- Provides a GitHub Action (dailyreminders.yml) that will run daily to send reminders. To use it, set your server's URL in it and add `TOOLS_SECRET` as a repository secret.
 
 ### Call Management Tools
 - Call transfer functionality

@@ -52,6 +52,7 @@ export async function getCallTranscript(callId) {
       const url = `${ULTRAVOX_API_URL}/calls/${encodeURIComponent(callId)}/messages${nextCursor ? `?cursor=${nextCursor}` : ''}`;
       
       const response = await fetch(url, {
+        redirect: 'error', // A redirect would send the API key to another address.
         headers: {
           'X-API-Key': ULTRAVOX_API_KEY,
           'Accept': 'application/json'

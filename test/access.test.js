@@ -1,6 +1,8 @@
-// Checks that every endpoint refuses callers it doesn't know, and that checkAvailability works.
+// Checks that every endpoint refuses callers it doesn't know, that checkAvailability works, and
+// that the Ultravox API key stays with the Ultravox API.
 // Run it after you add a route.
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { after, test } from 'node:test';
 
 // Made-up settings, set before the server loads, so the tests never use the ones in .env.
@@ -17,6 +19,7 @@ Object.assign(process.env, {
 const { server } = await import('../index.js');
 const { router: twilioRoutes } = await import('../routes/twilio.js');
 const { router: calRoutes } = await import('../routes/cal.js');
+const { createUltravoxCall, getCallTranscript } = await import('../ultravox-utils.js');
 after(() => server.close());
 
 async function getStatus(method, path, headers = {}) {
@@ -75,4 +78,22 @@ test('checkAvailability returns the free times', async (t) => {
     signal: AbortSignal.timeout(5_000)
   });
   assert.deepEqual(await response.json(), { success: true, availability: { slots: [slot] } });
+});
+
+test('Ultravox requests refuse redirects', async (t) => {
+  const paths = [];
+  const api = createServer((req, res) => {
+    paths.push(req.url);
+    res.writeHead(307, { Location: '/elsewhere' }).end();
+  });
+  await new Promise((resolve) => api.listen(0, resolve));
+  t.after(() => api.close());
+  t.mock.method(console, 'error', () => {});
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) =>
+    realFetch(String(url).replace('https://api.ultravox.ai', `http://localhost:${api.address().port}`), options));
+
+  await assert.rejects(createUltravoxCall({}));
+  await assert.rejects(getCallTranscript('call-1'));
+  assert.deepEqual(paths, ['/api/calls', '/api/calls/call-1/messages']);
 });
