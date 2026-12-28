@@ -14,13 +14,15 @@ jobs:
   send-reminders:
     runs-on: ubuntu-latest
     
-    # Note: Our endpoint has not been secured. Secure it for production use via auth headers.
+    # Add TOOLS_SECRET as a repository secret, with the same value as in your server's .env file.
     steps:
       - name: Send lesson reminder requests
+        env:
+          TOOLS_SECRET: ${{ secrets.TOOLS_SECRET }}
         run: |
-          curl -X POST \
+          curl --fail -X POST \
             https://<your_url>/cal/sendLessonReminders \
-            -H "Content-Type: application/json"
+            -H "Authorization: Bearer $TOOLS_SECRET"
       
       - name: Check for curl errors
         if: ${{ failure() }}
